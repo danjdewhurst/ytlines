@@ -1,0 +1,143 @@
+namespace ytlines
+
+@derive(std.Json)
+priv struct Segment {
+    utf8: str
+}
+
+@derive(std.Json)
+priv struct Event {
+    segs: Vec<Segment> = []
+}
+
+@derive(std.Json)
+priv struct Captions {
+    events: Vec<Event>
+}
+
+priv fn transcript(json: str) -> str fails { std.json.Bad } {
+    let captions = std.json.decode<Captions>(json)?
+    let output = ""
+    for event in captions.events {
+        let cue = ""
+        for segment in event.segs {
+            cue.push(segment.utf8)
+        }
+        let words = cue.replace("\n", " ").replace("\r", " ").trim()
+        if !words.is_empty() {
+            output.push(words)
+            output.push("\n")
+        }
+    }
+    output
+}
+
+priv fn alphanumeric(c: u32) -> bool {
+    (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
+}
+
+priv fn valid_id(id: str) -> bool {
+    if id.len() != 11 { return false }
+    for c in id.chars() {
+        if !alphanumeric(c) && c != '-' && c != '_' { return false }
+    }
+    true
+}
+
+// yt-dlp treats language arguments as patterns and reserves "all".
+priv fn valid_language(lang: str) -> bool {
+    if lang.is_empty() || lang.len() > 35 || lang == "all" { return false }
+    for part in lang.split("-") {
+        if part.is_empty() { return false }
+        for c in part.chars() {
+            if !alphanumeric(c) { return false }
+        }
+    }
+    true
+}
+
+priv fn fetch(id: str, lang: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let temp = std.r#test.TempDir.with_prefix("ytlines")?
+    defer std.r#test.TempDir.close_quiet(move temp)
+    let cmd = std.sys.command("yt-dlp")
+    cmd.cwd = temp.path()
+    cmd.stderr = .Inherit
+    cmd.timeout_ns = 120000000000
+    cmd.args = ["--ignore-config", "--quiet", "--no-playlist", "--skip-download",
+        "--write-subs", "--write-auto-subs", "--sub-langs", lang.clone(),
+        "--sub-format", "json3", "-o", "captions.%(ext)s", "--",
+        "https://www.youtube.com/watch?v=$id"]
+    let _ = std.sys.Process.run(cmd) catch {
+        std.sys.Nonzero { .. } => { return 1 }
+        std.sys.IoError { .. } => {
+            std.sys.Stdio.eprintln("ytlines: could not run yt-dlp. Check your PATH and connection.")
+            return 1
+        }
+    }
+    let path = std.path.join(temp.path(), "captions.$lang.json3")
+    if !std.sys.Fs.exists(path)? {
+        std.sys.Stdio.eprintln("ytlines: no $lang captions for $id")
+        return 1
+    }
+    let data = std.sys.Fs.read_text(path) ?? ""
+    let text = transcript(data) ?? ""
+    if text.is_empty() {
+        std.sys.Stdio.eprintln("ytlines: empty or invalid captions for $id")
+        return 1
+    }
+    std.sys.Stdio.write_out(text)?
+    0
+}
+
+pub fn main() -> u8 fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let usage = "Usage: ytlines VIDEO_ID [LANG]\nPrint YouTube captions as plain text. LANG defaults to en."
+        if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
+            std.sys.Stdio.write_out("$usage\n")?
+            return 0
+        }
+        if args.is_empty() || args.len() > 2 || !valid_id(args[0]) {
+            std.sys.Stdio.eprintln(usage)
+            return 2
+        }
+        let lang = args.get_cloned(1) ?? "en"
+        if !valid_language(lang) {
+            std.sys.Stdio.eprintln("ytlines: expected a language code such as en or pt-BR")
+            return 2
+        }
+        fetch(args[0], lang)?
+    }
+}
+
+test "join automatic words and ignore timing events" {
+    let data = r#"{"events":[{},{"segs":[{"utf8":"Hi"},{"utf8":" there"}]},{"segs":[{"utf8":"\n"}]}]}"#
+    assert transcript(data)? == "Hi there\n"
+}
+
+test "preserve Unicode, punctuation and repeated cues" {
+    let data = r#"{"events":[{"tStartMs":5,"segs":[{"utf8":" Café\n世界!"}]},{"segs":[{"utf8":"世界!"}]}]}"#
+    assert transcript(data)? == "Café 世界!\n世界!\n"
+}
+
+test "handle empty or broken caption files" {
+    assert transcript(r#"{"events":[]}"#)? == ""
+    let broken = try transcript("{")
+    assert broken.is_err()
+}
+
+test "accept only video IDs" {
+    assert valid_id("-0b_C3dEfGH")
+    assert !valid_id("short")
+    assert !valid_id("abcdefghij/")
+    assert !valid_id("https://youtu.be/jNQXAC9IVRw")
+}
+
+test "accept a single language and reject subtitle patterns" {
+    assert valid_language("en")
+    assert valid_language("pt-BR")
+    assert valid_language("zh-Hant")
+    for lang in ["", "-en", "en-", "en--US", "en.*", "all", "en,es", "../"] {
+        assert !valid_language(lang)
+    }
+}
