@@ -1,0 +1,54 @@
+name: Build binaries
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            platform: linux-x86_64
+            sha256: e17a873659d8efbc8b772a50fdfda5d4caa34918f03d69b7bbc519028aceda94
+          - runner: ubuntu-24.04-arm
+            platform: linux-arm64
+            sha256: 668b100fa33ad18a6ecd06977bf758c0c24eccdcdf2ea8f813d37d83c7f483d9
+          - runner: macos-15
+            platform: macos-arm64
+            sha256: 092cfc0b1a1b47b59e237d0ccf419a0c39ccc57e2f88b348fea947490574fac7
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 15
+    env:
+      PLATFORM: ${{ matrix.platform }}
+      BLOOD_CPU: generic
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install pinned Blood compiler
+        run: |
+          curl -fsSL --retry 3 "https://github.com/anomalyco/blood/releases/download/v0.0.24/blood-0.0.24-$PLATFORM.tar.gz" -o "$RUNNER_TEMP/blood.tar.gz"
+          cd "$RUNNER_TEMP"
+          echo "${{ matrix.sha256 }}  blood.tar.gz" | shasum -a 256 -c -
+          mkdir compiler
+          tar xzf blood.tar.gz -C compiler
+          echo "$RUNNER_TEMP/compiler" >> "$GITHUB_PATH"
+      - name: Check, test and build
+        run: |
+          blood pkg fetch
+          blood check
+          blood lint
+          blood test
+          mkdir dist
+          blood build --release -o "dist/ytlines-$PLATFORM"
+          "dist/ytlines-$PLATFORM" --help
+          if [ "$PLATFORM" = macos-arm64 ]; then
+            blood build --release --target macos-x64 -o dist/ytlines-macos-x86_64
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ytlines-${{ matrix.platform }}
+          path: dist/ytlines-*
+          if-no-files-found: error
