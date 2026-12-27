@@ -20,6 +20,19 @@ and that's cool
 
 ## Install
 
+**macOS 15+ and Linux · ARM64 and x86-64**
+
+```sh
+curl -fsSL https://github.com/danjdewhurst/ytlines/releases/latest/download/install.sh | sh
+```
+
+The [installer](install.sh) downloads the latest [release](https://github.com/danjdewhurst/ytlines/releases/latest), checks its SHA-256 digest and runs `--help` before replacing `~/.local/bin/ytlines`. Run the same command to update. You need curl and either `sha256sum` or `shasum`. Linux builds target Ubuntu 24.04 with glibc.
+
+Add `~/.local/bin` to your `PATH` if needed. Try `ytlines jNQXAC9IVRw`.
+
+<details>
+<summary><strong>Build from source on macOS</strong></summary>
+
 On **macOS with Apple silicon**, install the Xcode Command Line Tools and [Blood](https://github.com/anomalyco/blood#get-started). The project pins Blood `0.0.24`. Make sure `blood` is on your `PATH`.
 
 ```sh
@@ -32,7 +45,7 @@ mkdir -p ~/.local/bin
 install -m 755 ytlines ~/.local/bin/
 ```
 
-Add `~/.local/bin` to your `PATH` if needed. Run `ytlines --help` to check the installation.
+</details>
 
 ## Usage
 
