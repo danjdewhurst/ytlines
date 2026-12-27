@@ -1,27 +1,38 @@
-# ytlines
+<p align="center">
+  <img src="assets/ytlines.svg" alt="ytlines — YouTube captions in your terminal" width="100%">
+</p>
 
-Print a YouTube transcript from a video ID. Written in [Blood](https://github.com/anomalyco/blood).
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#usage">Usage</a> ·
+  <a href="#cache">Cache</a> ·
+  <a href="#development">Development</a> ·
+  <a href="LICENSE">MIT</a>
+</p>
 
-```sh
-ytlines jNQXAC9IVRw
-ytlines jNQXAC9IVRw > transcript.txt
+**Turn a YouTube video ID into plain text.** Pipe the transcript to another command or save it to a file. One native binary, written in [Blood](https://github.com/anomalyco/blood). No API key, external downloader or JavaScript runtime required.
+
+```console
+$ ytlines jNQXAC9IVRw | sed -n '3,4p'
+really really long trunks
+and that's cool
 ```
 
-## Install on macOS
+## Install
 
-Install [Blood](https://github.com/anomalyco/blood#get-started) and put `blood` on your PATH.
-The project pins Blood 0.0.24. You also need Xcode Command Line Tools.
+On **macOS with Apple silicon**, install the Xcode Command Line Tools and [Blood](https://github.com/anomalyco/blood#get-started). The project pins Blood `0.0.24`. Make sure `blood` is on your `PATH`.
 
 ```sh
-git clone https://github.com/danjdewhurst/ytlines.git
+git clone \
+  https://github.com/danjdewhurst/ytlines
 cd ytlines
 blood pkg fetch
 blood build --release -o ytlines
 mkdir -p ~/.local/bin
-install -m 755 ytlines ~/.local/bin/ytlines
+install -m 755 ytlines ~/.local/bin/
 ```
 
-Make sure `~/.local/bin` is on your PATH. The binary uses Blood’s HTTP and TLS libraries. It requires no external downloader or JavaScript runtime.
+Add `~/.local/bin` to your `PATH` if needed. Run `ytlines --help` to check the installation.
 
 ## Usage
 
@@ -29,23 +40,56 @@ Make sure `~/.local/bin` is on your PATH. The binary uses Blood’s HTTP and TLS
 ytlines VIDEO_ID [LANG]
 ```
 
-Use the 11-character ID after `v=` in a YouTube watch URL. The optional language code defaults to `en`. For example, use `ytlines iG9CE55wbtY es` for Spanish.
+Copy the 11 characters after `v=` in a YouTube watch URL. The language defaults to English (`en`).
 
-ytlines requests the video’s caption tracks from YouTube’s undocumented player endpoint. It selects a published track in the requested language when available, then falls back to automatic captions in that language. For videos of 30 minutes or more, it tries compact SRV1 captions first. It uses JSON3 for shorter videos, unknown durations, or when the compact response fails or contains no usable captions. It prints one line per non-empty cue. A cue can span part of a sentence. The app does not download video or transcribe audio.
+```sh
+# Save the transcript
+ytlines jNQXAC9IVRw > transcript.txt
 
-Repeat requests can use a saved transcript for 15 minutes. To fetch current captions without reading or writing the cache, run:
+# Request Spanish captions
+ytlines iG9CE55wbtY es
+
+# Find lines that mention elephants
+ytlines jNQXAC9IVRw | grep -i elephants
+```
+
+Each line contains one caption cue, which can be part of a sentence. The transcript goes to stdout. Diagnostics go to stderr.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | Transcript printed |
+| `1` | Retrieval failed or no usable captions in that language |
+| `2` | Invalid arguments |
+
+<details>
+<summary><strong>How does ytlines choose captions?</strong></summary>
+
+ytlines looks for published captions in the requested language first, then automatic captions in that language. It reads existing captions without downloading the video or transcribing audio.
+
+For videos of 30 minutes or more, ytlines requests compact SRV1 captions. It falls back to JSON3 if that request fails or the response contains no usable captions. Shorter videos and videos of unknown duration use JSON3 directly.
+
+</details>
+
+## Cache
+
+ytlines reuses a saved transcript for up to **15 minutes**. Use this command to skip cache reads and writes.
 
 ```sh
 YTLINES_NO_CACHE=1 ytlines jNQXAC9IVRw
 ```
 
-The cache stores video IDs, language codes and transcripts in plain text under `$XDG_CACHE_HOME/ytlines` (normally `~/.cache/ytlines`). Each file is readable only by its owner. The cache holds up to 64 entries of up to 4 MiB each. Entries can replace one another before expiry. Expired files stay on disk until replaced or removed. Delete the directory to clear them.
+<details>
+<summary><strong>What stays on disk?</strong></summary>
 
-This is experimental. YouTube can change its player interface or restrict access. The [Blood HTTP library](https://github.com/anomalyco/blood/tree/v0.0.24/pkg/http) uses pre-alpha, unaudited TLS. Its authors advise against production use.
+The cache stores video IDs, language codes and transcripts in plain text under `$XDG_CACHE_HOME/ytlines`, normally `~/.cache/ytlines`. Files have owner-only permissions.
 
-The transcript goes to stdout. Diagnostics go to stderr. Exit codes are 0 for success, 1 for retrieval or caption errors, and 2 for invalid arguments. YouTube may restrict access or omit a requested track.
+The cache holds up to 64 entries of up to 4 MiB each. Entries can replace one another before expiry. Expired files stay on disk until replaced or removed. Delete the cache directory to clear them.
+
+</details>
 
 ## Development
+
+Run the offline tests and static checks from the project directory.
 
 ```sh
 blood test
@@ -53,8 +97,9 @@ blood check
 blood lint
 ```
 
-The tests run offline. To check live retrieval, run `blood run -- jNQXAC9IVRw`.
+To test live retrieval, run `YTLINES_NO_CACHE=1 blood run -- jNQXAC9IVRw`.
 
-## License
+> [!WARNING]
+> This project is experimental. YouTube can change its undocumented player interface or restrict access. [Blood’s HTTP library](https://github.com/anomalyco/blood/tree/v0.0.24/pkg/http) uses pre-alpha, unaudited TLS. Its authors advise against production use.
 
-[MIT](LICENSE)
+Released under the [MIT licence](LICENSE).

@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 320" width="1200" height="320" role="img" aria-labelledby="title desc">
+  <title id="title">ytlines</title>
+  <desc id="desc">YouTube captions in your terminal. A waveform passes through a play button and becomes lines of text.</desc>
+  <defs>
+    <pattern id="grid" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1.5" fill="#45465d"/>
+    </pattern>
+    <linearGradient id="signal"><stop stop-color="#ff826b"/><stop offset="1" stop-color="#ff4366"/></linearGradient>
+    <radialGradient id="glow"><stop stop-color="#512034"/><stop offset="1" stop-color="#10111c"/></radialGradient>
+  </defs>
+  <rect width="1200" height="320" fill="#10111c"/>
+  <ellipse cx="858" cy="160" rx="340" ry="230" fill="url(#glow)"/>
+  <path fill="url(#grid)" d="M528 0h672v320H528z"/>
+  <g font-family="Arial,Helvetica,sans-serif">
+    <text x="55" y="184" font-size="147" textLength="405" lengthAdjust="spacingAndGlyphs" font-weight="900" letter-spacing="-6" fill="#fffaf5">ytlines</text>
+    <path d="M484 178h48" stroke="#ff596d" stroke-width="14"/>
+    <text x="64" y="253" font-size="32" textLength="480" lengthAdjust="spacingAndGlyphs" fill="#d2d0e0">YouTube captions in your terminal</text>
+  </g>
+  <g stroke-linecap="round">
+    <path stroke="#ff7076" stroke-width="9" d="M587 157v6m18-17v28m18-45v62m18-84v106m18-76v46m18-104v162m18-181v200m18-148v96m18-73v50m18-92v134m18-104v74m18-49v24"/>
+    <rect x="814" y="96" width="130" height="128" rx="37" fill="url(#signal)"/>
+    <path d="M863 132q-5-3-5 4v48q0 7 5 4l44-25q5-3 0-6z" fill="#10111c"/>
+    <path stroke="#a6f6df" stroke-width="11" d="M977 115h106m24 0h28m-158 30h50m24 0h66m-140 30h83m24 0h51m-158 30h58"/>
+  </g>
+</svg>
