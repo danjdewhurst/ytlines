@@ -31,7 +31,7 @@ ytlines VIDEO_ID [LANG]
 
 Use the 11-character ID after `v=` in a YouTube watch URL. The optional language code defaults to `en`. For example, use `ytlines iG9CE55wbtY es` for Spanish.
 
-ytlines requests the video’s caption tracks from YouTube’s undocumented player endpoint. It selects a published track in the requested language when available, then falls back to automatic captions in that language. It fetches JSON3 captions directly into memory and prints one line per non-empty cue. A cue can span part of a sentence. The app does not download video or transcribe audio.
+ytlines requests the video’s caption tracks from YouTube’s undocumented player endpoint. It selects a published track in the requested language when available, then falls back to automatic captions in that language. For videos of 30 minutes or more, it tries compact SRV1 captions first. It uses JSON3 for shorter videos, unknown durations, or when the compact response fails or contains no usable captions. It prints one line per non-empty cue. A cue can span part of a sentence. The app does not download video or transcribe audio.
 
 Repeat requests can use a saved transcript for 15 minutes. To fetch current captions without reading or writing the cache, run:
 

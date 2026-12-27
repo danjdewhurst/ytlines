@@ -1,0 +1,69 @@
+namespace ytlines
+
+priv fn prefer_compact(player: str) -> bool {
+    let root = std.json.Cursor.new(player)
+    let .Ok(details) = try root.field("videoDetails") else { return false }
+    let seconds = details.str_or("lengthSeconds", "") ?? ""
+    (std.num.parse_u64(seconds) ?? 0) >= 1800
+}
+
+@derive(Copy)
+priv enum State {
+    Before,
+    Transcript,
+    Cue,
+    Done
+}
+
+// Accept only complete, flat SRV1 transcripts. Unexpected markup triggers JSON3.
+priv fn compact(data: str) -> str fails { xml.Error } {
+    let scanner = xml.Scanner.new()
+    scanner.push(data)
+    scanner.finish()
+    let state = State.Before
+    let output = ""
+    loop {
+        match scanner.next()? {
+            .Eof => break,
+            .NeedMore => return "",
+            .Token { token } => {
+                let buf = scanner.buffer()
+                match token.kind {
+                    .Pi if state is .Before => (),
+                    .StartTag if state is .Before && token.named(buf, "transcript") => state = .Transcript,
+                    .StartTag if state is .Transcript && token.named(buf, "text") => state = .Cue,
+                    .EndTag if state is .Cue && token.named(buf, "text") => state = .Transcript,
+                    .EndTag if state is .Transcript && token.named(buf, "transcript") => state = .Done,
+                    .Text => {
+                        // SRV1 embeds HTML-escaped captions inside XML text.
+                        let raw = xml.decode(token.content(buf))
+                        if state is .Cue {
+                            append_cue(mut output, html.decode_entities(raw))
+                        } else if !raw.trim().is_empty() {
+                            return ""
+                        }
+                    },
+                    _ => return "",
+                }
+            }
+        }
+    }
+    if state is .Done { output } else { "" }
+}
+
+test "prefer compact captions from thirty minutes onwards" {
+    assert prefer_compact(r#"{"videoDetails":{"lengthSeconds":"1800"}}"#)
+    assert !prefer_compact(r#"{"videoDetails":{"lengthSeconds":"1799"}}"#)
+    assert !prefer_compact("{}")
+}
+
+test "decode compact cues without losing Unicode or punctuation" {
+    let data = "<?xml version=\"1.0\"?><transcript><text start=\"0\"> Café\n&amp;amp; 世界 </text><text> </text><text>it&amp;#39;s</text></transcript>"
+    assert compact(data)? == "Café & 世界\nit's\n"
+}
+
+test "reject incomplete or unexpected compact transcripts" {
+    assert compact("<transcript><text>partial</text>")?.is_empty()
+    assert compact("<transcript><text>one<b>two</b></text></transcript>")?.is_empty()
+    assert compact("<transcript></transcript>")?.is_empty()
+}
