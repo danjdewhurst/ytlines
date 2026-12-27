@@ -1,0 +1,63 @@
+namespace ytlines
+
+// One transcript per slot. Always compare the full key, including case.
+priv fn cache_path(id: str, lang: str) -> str needs { std.sys.Env } {
+    if std.sys.Env.var("YTLINES_NO_CACHE").is_some() { return "" }
+    let .Some(root) = std.sys.cache_dir() else { return "" }
+    let slot = std.hash.crc32("$id:$lang") % 64
+    std.path.join(root, "ytlines/v1-$slot")
+}
+
+priv fn fresh(now: i64, modified: i64) -> bool {
+    modified >= 0 && now >= modified && now - modified < 900_000_000_000
+}
+
+priv fn cached(path: str, key: str) -> str needs { std.sys.Fs, std.sys.Clock } {
+    if path.is_empty() { return "" }
+    let .Ok(info) = try std.sys.Fs.lstat(path) else { return "" }
+    if info.kind != .File || info.len > 4 * 1024 * 1024 || !fresh(std.sys.Clock.wall().ns, info.modified.ns) {
+        return ""
+    }
+    let entry = std.sys.Fs.read_text(path) ?? ""
+    if !entry.starts_with(key) || !entry.ends_with("\n") { return "" }
+    entry[key.len()..entry.len()].clone()
+}
+
+priv fn store(path: str, key: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    if path.is_empty() || key.len() + text.len() > 4 * 1024 * 1024 { return }
+    let .Ok(dir) = try std.path.parent(path) else { return }
+    std.sys.Fs.make_dir_all(dir)?
+    let file = std.sys.AtomicFile.create(path, 0o600)?
+    let result = try file.write_all("$key$text")
+    if result.is_err() {
+        std.sys.AtomicFile.abort(move file)
+        return
+    }
+    std.sys.AtomicFile.commit(move file)?
+}
+
+test "expire after fifteen minutes and reject future timestamps" {
+    assert fresh(900_000_000_000, 1)
+    assert !fresh(900_000_000_000, 0)
+    assert !fresh(10, 11)
+    assert !fresh(10, -1)
+}
+
+test "cache slots require a matching video ID and language" {
+    provide { std.sys.Host } {
+        let temp = std.r#test.TempDir.with_prefix("ytlines")?
+        defer std.r#test.TempDir.close_quiet(move temp)
+        let path = std.path.join(temp.path(), "entry")
+        let key = "Abc:en\n"
+        assert cached(path, key).is_empty()
+        store(path, key, "hello\n")?
+        assert cached(path, key) == "hello\n"
+        assert cached(path, "Abc:es\n").is_empty()
+        assert cached(path, "abc:en\n").is_empty()
+        store(path, "abc:en\n", "new\n")?
+        assert cached(path, key).is_empty()
+        assert cached(path, "abc:en\n") == "new\n"
+        std.sys.write_text(path, "Abc:en\npartial")?
+        assert cached(path, key).is_empty()
+    }
+}

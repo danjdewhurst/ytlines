@@ -113,33 +113,32 @@ priv fn tracks(data: str) -> Vec<Track> fails { std.json.Bad } {
     captions.field("playerCaptionsTracklistRenderer")?.field("captionTracks")?.decode<Vec<Track>>()?
 }
 
-priv fn fetch(id: str, lang: str) -> u8 needs { http.Client, std.sys.Stdio } fails { std.sys.IoError } {
+priv fn fetch(id: str, lang: str) -> str needs { http.Client, std.sys.Stdio } {
     let payload = r#"{"context":{"client":{"clientName":"ANDROID","clientVersion":"20.10.38"}},"videoId":"VIDEO"}"#.replace("VIDEO", id)
-    let player = request(http.ClientRequest.post("https://www.youtube.com/youtubei/v1/player").with_json_body(payload))
-    if player.is_empty() { return 1 }
+    let player = request(http.ClientRequest.post("https://www.youtube.com/youtubei/v1/player?fields=captions(playerCaptionsTracklistRenderer(captionTracks))").with_json_body(payload))
+    if player.is_empty() { return "" }
     let parsed = try tracks(player)
     let .Ok(available) = parsed else {
         std.sys.Stdio.eprintln("ytlines: unexpected YouTube player response")
-        return 1
+        return ""
     }
     let url = select_track(available, lang)
     if url.is_empty() {
         std.sys.Stdio.eprintln("ytlines: video unavailable or no $lang captions for $id")
-        return 1
+        return ""
     }
     let data = request(http.ClientRequest.get(url).with_max_response_bytes(32 * 1024 * 1024))
-    if data.is_empty() { return 1 }
+    if data.is_empty() { return "" }
     let text = transcript(data) ?? ""
     if text.is_empty() {
         std.sys.Stdio.eprintln("ytlines: empty or invalid captions for $id")
-        return 1
+        return ""
     }
-    std.sys.Stdio.write_out(text)?
-    0
+    text
 }
 
 pub fn main() -> u8 fails { std.sys.IoError } {
-    provide { std.sys.Host, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig.default()) } {
+    provide { std.sys.Host } {
         let args = std.os.args()
         let usage = "Usage: ytlines VIDEO_ID [LANG]\nPrint YouTube captions as plain text. LANG defaults to en."
         if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
@@ -155,7 +154,18 @@ pub fn main() -> u8 fails { std.sys.IoError } {
             std.sys.Stdio.eprintln("ytlines: expected a language code such as en or pt-BR")
             return 2
         }
-        fetch(args[0], lang)?
+        let path = cache_path(args[0], lang)
+        let key = "${args[0]}:$lang\n"
+        let text = cached(path, key)
+        if text.is_empty() {
+            provide { std.tasks.PoolTasks, http.DnsLookup, http.Client.Live, http.Client.Decompress(32 * 1024 * 1024) } {
+                text = fetch(args[0], lang)
+            }
+            if text.is_empty() { return 1 }
+            store(path, key, text) catch { std.sys.IoError { .. } => std.sys.Stdio.eprintln("ytlines: could not save transcript cache") }
+        }
+        std.sys.Stdio.write_out(text)?
+        0
     }
 }
 

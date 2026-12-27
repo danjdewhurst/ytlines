@@ -33,6 +33,14 @@ Use the 11-character ID after `v=` in a YouTube watch URL. The optional language
 
 ytlines requests the video’s caption tracks from YouTube’s undocumented player endpoint. It selects a published track in the requested language when available, then falls back to automatic captions in that language. It fetches JSON3 captions directly into memory and prints one line per non-empty cue. A cue can span part of a sentence. The app does not download video or transcribe audio.
 
+Repeat requests can use a saved transcript for 15 minutes. To fetch current captions without reading or writing the cache, run:
+
+```sh
+YTLINES_NO_CACHE=1 ytlines jNQXAC9IVRw
+```
+
+The cache stores video IDs, language codes and transcripts in plain text under `$XDG_CACHE_HOME/ytlines` (normally `~/.cache/ytlines`). Each file is readable only by its owner. The cache holds up to 64 entries of up to 4 MiB each. Entries can replace one another before expiry. Expired files stay on disk until replaced or removed. Delete the directory to clear them.
+
 This is experimental. YouTube can change its player interface or restrict access. The [Blood HTTP library](https://github.com/anomalyco/blood/tree/v0.0.24/pkg/http) uses pre-alpha, unaudited TLS. Its authors advise against production use.
 
 The transcript goes to stdout. Diagnostics go to stderr. Exit codes are 0 for success, 1 for retrieval or caption errors, and 2 for invalid arguments. YouTube may restrict access or omit a requested track.
