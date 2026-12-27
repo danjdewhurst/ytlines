@@ -44,7 +44,7 @@ priv fn valid_id(id: str) -> bool {
     true
 }
 
-// yt-dlp treats language arguments as patterns and reserves "all".
+// Accept one language tag, as in the original CLI.
 priv fn valid_language(lang: str) -> bool {
     if lang.is_empty() || lang.len() > 35 || lang == "all" { return false }
     for part in lang.split("-") {
@@ -56,30 +56,79 @@ priv fn valid_language(lang: str) -> bool {
     true
 }
 
-priv fn fetch(id: str, lang: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
-    let temp = std.r#test.TempDir.with_prefix("ytlines")?
-    defer std.r#test.TempDir.close_quiet(move temp)
-    let cmd = std.sys.command("yt-dlp")
-    cmd.cwd = temp.path()
-    cmd.stderr = .Inherit
-    cmd.timeout_ns = 120000000000
-    cmd.args = ["--ignore-config", "--quiet", "--no-playlist", "--skip-download",
-        "--write-subs", "--write-auto-subs", "--sub-langs", lang.clone(),
-        "--sub-format", "json3", "-o", "captions.%(ext)s", "--",
-        "https://www.youtube.com/watch?v=$id"]
-    let _ = std.sys.Process.run(cmd) catch {
-        std.sys.Nonzero { .. } => { return 1 }
-        std.sys.IoError { .. } => {
-            std.sys.Stdio.eprintln("ytlines: could not run yt-dlp. Check your PATH and connection.")
-            return 1
+@derive(std.Json)
+priv struct Track {
+    baseUrl: str
+    languageCode: str
+    kind: str = ""
+}
+
+priv fn caption_url(base: str) -> str {
+    let prefix = "https://www.youtube.com/api/timedtext?"
+    if !base.starts_with(prefix) { return "" }
+    let url = prefix.clone()
+    for param in base[prefix.len()..base.len()].clone().split("&") {
+        if !param.starts_with("fmt=") && !param.starts_with("xosf=") && !param.is_empty() {
+            url.push(param)
+            url.push("&")
         }
     }
-    let path = std.path.join(temp.path(), "captions.$lang.json3")
-    if !std.sys.Fs.exists(path)? {
-        std.sys.Stdio.eprintln("ytlines: no $lang captions for $id")
+    url.push("fmt=json3")
+    url
+}
+
+priv fn select_track(tracks: Vec<Track>, lang: str) -> str {
+    let automatic = ""
+    for track in tracks {
+        if track.languageCode == lang {
+            let url = caption_url(track.baseUrl)
+            if url.is_empty() { continue }
+            if track.kind != "asr" { return url }
+            automatic = url
+        }
+    }
+    automatic
+}
+
+priv fn request(req: http.ClientRequest) -> str needs { http.Client, std.sys.Stdio } {
+    let result = try http.Client.execute(req)
+    let .Ok(response) = result else {
+        std.sys.Stdio.eprintln("ytlines: YouTube request failed")
+        return ""
+    }
+    if response.status != 200 {
+        std.sys.Stdio.eprintln("ytlines: YouTube returned HTTP ${response.status}")
+        return ""
+    }
+    let body = response.text() ?? ""
+    if body.is_empty() {
+        std.sys.Stdio.eprintln("ytlines: empty or invalid YouTube response")
+    }
+    body
+}
+
+priv fn tracks(data: str) -> Vec<Track> fails { std.json.Bad } {
+    let root = std.json.Cursor.new(data)
+    let .Some(captions) = root.get_field("captions")? else { return [] }
+    captions.field("playerCaptionsTracklistRenderer")?.field("captionTracks")?.decode<Vec<Track>>()?
+}
+
+priv fn fetch(id: str, lang: str) -> u8 needs { http.Client, std.sys.Stdio } fails { std.sys.IoError } {
+    let payload = r#"{"context":{"client":{"clientName":"ANDROID","clientVersion":"20.10.38"}},"videoId":"VIDEO"}"#.replace("VIDEO", id)
+    let player = request(http.ClientRequest.post("https://www.youtube.com/youtubei/v1/player").with_json_body(payload))
+    if player.is_empty() { return 1 }
+    let parsed = try tracks(player)
+    let .Ok(available) = parsed else {
+        std.sys.Stdio.eprintln("ytlines: unexpected YouTube player response")
         return 1
     }
-    let data = std.sys.Fs.read_text(path) ?? ""
+    let url = select_track(available, lang)
+    if url.is_empty() {
+        std.sys.Stdio.eprintln("ytlines: video unavailable or no $lang captions for $id")
+        return 1
+    }
+    let data = request(http.ClientRequest.get(url))
+    if data.is_empty() { return 1 }
     let text = transcript(data) ?? ""
     if text.is_empty() {
         std.sys.Stdio.eprintln("ytlines: empty or invalid captions for $id")
@@ -90,7 +139,7 @@ priv fn fetch(id: str, lang: str) -> u8 needs { std.sys.Env, std.sys.Fs, std.sys
 }
 
 pub fn main() -> u8 fails { std.sys.IoError } {
-    provide { std.sys.Host } {
+    provide { std.sys.Host, http.DnsLookup, http.ClientFetch(http.ClientFetchConfig.default()) } {
         let args = std.os.args()
         let usage = "Usage: ytlines VIDEO_ID [LANG]\nPrint YouTube captions as plain text. LANG defaults to en."
         if args.len() == 1 && (args[0] == "--help" || args[0] == "-h") {
@@ -140,4 +189,19 @@ test "accept a single language and reject subtitle patterns" {
     for lang in ["", "-en", "en-", "en--US", "en.*", "all", "en,es", "../"] {
         assert !valid_language(lang)
     }
+}
+
+test "replace the format without changing encoded query values" {
+    let base = "https://www.youtube.com/api/timedtext?"
+    assert caption_url("${base}fmt=srv3&v=abc&xosf=1&lang=en%2DUS") == "${base}v=abc&lang=en%2DUS&fmt=json3"
+    assert caption_url("https://example.org/api/timedtext?v=abc") == ""
+}
+
+test "prefer published captions and fall back to automatic tracks" {
+    let data = r#"{"captions":{"playerCaptionsTracklistRenderer":{"captionTracks":[{"languageCode":"en","kind":"asr","baseUrl":"https://www.youtube.com/api/timedtext?v=a"},{"languageCode":"en","baseUrl":"https://www.youtube.com/api/timedtext?v=b"}]}}}"#
+    let list = tracks(data)?
+    assert select_track(list, "en").ends_with("?v=b&fmt=json3")
+    assert select_track(list.slice(0, 1), "en").ends_with("?v=a&fmt=json3")
+    assert select_track(list, "es").is_empty()
+    assert tracks("{}")?.is_empty()
 }

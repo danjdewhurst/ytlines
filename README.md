@@ -10,18 +10,18 @@ ytlines jNQXAC9IVRw > transcript.txt
 ## Install on macOS
 
 Install [Blood](https://github.com/anomalyco/blood#get-started) and put `blood` on your PATH.
-The project pins Blood 0.0.24. You also need Xcode Command Line Tools and Homebrew.
+The project pins Blood 0.0.24. You also need Xcode Command Line Tools.
 
 ```sh
-brew install yt-dlp deno
 git clone https://github.com/danjdewhurst/ytlines.git
 cd ytlines
+blood pkg fetch
 blood build --release -o ytlines
 mkdir -p ~/.local/bin
 install -m 755 ytlines ~/.local/bin/ytlines
 ```
 
-Make sure `~/.local/bin` is on your PATH. Keep [yt-dlp](https://github.com/yt-dlp/yt-dlp) and Deno installed and up to date.
+Make sure `~/.local/bin` is on your PATH. The binary uses Blood’s HTTP and TLS libraries. It requires no external downloader or JavaScript runtime.
 
 ## Usage
 
@@ -29,9 +29,11 @@ Make sure `~/.local/bin` is on your PATH. Keep [yt-dlp](https://github.com/yt-dl
 ytlines VIDEO_ID [LANG]
 ```
 
-Use the 11-character ID after `v=` in a YouTube watch URL. The optional language code defaults to `en`. To find the exact code for another track, run `yt-dlp --ignore-config --list-subs -- VIDEO_ID`.
+Use the 11-character ID after `v=` in a YouTube watch URL. The optional language code defaults to `en`. For example, use `ytlines iG9CE55wbtY es` for Spanish.
 
-ytlines asks yt-dlp for published captions first, then automatic captions in the same language. It skips the video download and ignores local yt-dlp settings. Blood reads the temporary JSON3 captions and prints one line per non-empty cue. A cue can span part of a sentence. The app does not transcribe audio.
+ytlines requests the video’s caption tracks from YouTube’s undocumented player endpoint. It selects a published track in the requested language when available, then falls back to automatic captions in that language. It fetches JSON3 captions directly into memory and prints one line per non-empty cue. A cue can span part of a sentence. The app does not download video or transcribe audio.
+
+This is experimental. YouTube can change its player interface or restrict access. The [Blood HTTP library](https://github.com/anomalyco/blood/tree/v0.0.24/pkg/http) uses pre-alpha, unaudited TLS. Its authors advise against production use.
 
 The transcript goes to stdout. Diagnostics go to stderr. Exit codes are 0 for success, 1 for retrieval or caption errors, and 2 for invalid arguments. YouTube may restrict access or omit a requested track.
 
