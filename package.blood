@@ -2,15 +2,15 @@ Package {
     name: "ytlines"
     version: "0.1.0"
     entry: "ytlines.main"
-    toolchain: "0.0.24"
+    toolchain: "0.0.28"
     deps: [
         Dep { name: "xml", source: .Blood }
         Dep { name: "html", source: .Blood }
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "tls", source: .Blood, caps: [.Fs] }
     ]
     grants: [
-        Grant { via: ["http", "schedule"], caps: [.Clock] }
-        Grant { via: ["http", "tls"], caps: [.Fs] }
-        Grant { via: ["http", "tls.io"], caps: [.Fs, .Net] }
+        Grant { source: .Blood, via: ["http", "schedule"], caps: [.Clock] }
+        Grant { source: .Blood, via: ["http", "tls.io"], caps: [.Fs, .Net] }
     ]
 }

@@ -172,7 +172,7 @@ pub fn main() -> u8 fails { std.sys.IoError } {
         let key = "${args[0]}:$lang\n"
         let text = cached(path, key)
         if text.is_empty() {
-            provide { std.tasks.PoolTasks, http.DnsLookup, http.Client.Live, http.Client.Decompress(32 * 1024 * 1024) } {
+            provide { std.tasks.PoolTasks, http.DnsLookup, tls.Unaudited, http.Client.Live, http.Client.Decompress(32 * 1024 * 1024) } {
                 text = fetch(args[0], lang)
             }
             if text.is_empty() { return 1 }
