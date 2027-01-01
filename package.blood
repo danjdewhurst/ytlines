@@ -2,7 +2,7 @@ Package {
     name: "ytlines"
     version: "0.1.0"
     entry: "ytlines.main"
-    toolchain: "0.0.29"
+    toolchain: "0.0.30"
     deps: [
         Dep { name: "xml", source: .Blood }
         Dep { name: "html", source: .Blood }
