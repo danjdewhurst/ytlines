@@ -33,7 +33,7 @@ Add `~/.local/bin` to your `PATH` if needed. Try `ytlines jNQXAC9IVRw`.
 <details>
 <summary><strong>Build from source on macOS</strong></summary>
 
-On **macOS with Apple silicon**, install the Xcode Command Line Tools and [Blood](https://github.com/anomalyco/blood#get-started). The project pins Blood `0.0.24`. Make sure `blood` is on your `PATH`.
+On **macOS with Apple silicon**, install the Xcode Command Line Tools and [Blood](https://github.com/anomalyco/blood#get-started). The project pins Blood `0.0.30`. Make sure `blood` is on your `PATH`.
 
 ```sh
 git clone \
@@ -113,6 +113,6 @@ blood lint
 To test live retrieval, run `YTLINES_NO_CACHE=1 blood run -- jNQXAC9IVRw`.
 
 > [!WARNING]
-> This project is experimental. YouTube can change its undocumented player interface or restrict access. [Blood’s HTTP library](https://github.com/anomalyco/blood/tree/v0.0.24/pkg/http) uses pre-alpha, unaudited TLS. Its authors advise against production use.
+> This project is experimental. YouTube can change its undocumented player interface or restrict access. [Blood’s HTTP library](https://github.com/anomalyco/blood/tree/v0.0.30/pkg/http) uses pre-alpha, unaudited TLS. Its authors advise against production use.
 
 Released under the [MIT licence](LICENSE).
